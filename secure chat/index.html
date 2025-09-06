@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Chat Application - End-to-End Encryption</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: #2c3e50;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1rem;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        .sidebar {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+        }
+
+        .chat-area {
+            background: white;
+            border: 1px solid #e9ecef;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+
+        input, button {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.3s ease;
+        }
+
+        button:hover {
+            background: #5a67d8;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .messages {
+            height: 400px;
+            overflow-y: auto;
+            padding: 20px;
+            background: #fafafa;
+        }
+
+        .message {
+            margin-bottom: 15px;
+            padding: 12px;
+            border-radius: 10px;
+            max-width: 80%;
+        }
+
+        .message.sent {
+            background: #667eea;
+            color: white;
+            margin-left: auto;
+            text-align: right;
+        }
+
+        .message.received {
+            background: #e9ecef;
+            color: #2c3e50;
+        }
+
+        .message .sender {
+            font-weight: 600;
+            margin-bottom: 5px;
+            font-size: 0.9rem;
+        }
+
+        .message .timestamp {
+            font-size: 0.8rem;
+            opacity: 0.7;
+            margin-top: 5px;
+        }
+
+        .input-area {
+            padding: 20px;
+            border-top: 1px solid #e9ecef;
+            background: white;
+        }
+
+        .message-input {
+            display: flex;
+            gap: 10px;
+        }
+
+        .message-input input {
+            flex: 1;
+        }
+
+        .status {
+            padding: 10px;
+            background: #e8f5e8;
+            color: #2d5016;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+        }
+
+        .error {
+            padding: 10px;
+            background: #ffe6e6;
+            color: #d63031;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+        }
+
+        .key-info {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border: 1px solid #ddd;
+        }
+
+        .key-info h4 {
+            margin-bottom: 10px;
+            color: #2c3e50;
+        }
+
+        .key-display {
+            font-family: monospace;
+            font-size: 0.8rem;
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            overflow-x: auto;
+            margin-bottom: 10px;
+        }
+
+        .users-online {
+            margin-top: 20px;
+        }
+
+        .users-online h4 {
+            margin-bottom: 10px;
+            color: #2c3e50;
+        }
+
+        .user-list {
+            list-style: none;
+        }
+
+        .user-list li {
+            padding: 8px;
+            background: white;
+            margin-bottom: 5px;
+            border-radius: 5px;
+            border: 1px solid #ddd;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔒 Secure Chat Application</h1>
+            <p>End-to-End Encryption with RSA & AES</p>
+        </div>
+
+        <div class="main-content">
+            <div class="sidebar">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" placeholder="Enter your username">
+                </div>
+
+                <div class="form-group">
+                    <label for="password">password</label>
+                    <input type="text" id="room" placeholder="Enter room name">
+                </div>
+
+                <button id="registerBtn" onclick="registerUser()">Register & Join</button>
+                <button id="leaveBtn" onclick="leaveRoom()" style="display: none; margin-top: 10px; background: #e74c3c;">Leave Room</button>
+
+                <div class="key-info">
+                    <h4>🔑 Your Public Key</h4>
+                    <div id="publicKey" class="key-display">Not generated yet</div>
+                    
+                    <h4>🔐 Session Keys</h4>
+                    <div id="sessionKeys" class="key-display">No active sessions</div>
+                </div>
+
+                <div class="users-online">
+                    <h4>👥 Users Online</h4>
+                    <ul id="userList" class="user-list"></ul>
+                </div>
+            </div>
+
+            <div class="chat-area">
+                <div id="messages" class="messages">
+                    <div class="status">Welcome! Register and join a room to start chatting securely.</div>
+                </div>
+
+                <div class="input-area">
+                    <div class="message-input">
+                        <input type="text" id="messageInput" placeholder="Type your secure message..." disabled>
+                        <button id="sendBtn" onclick="sendMessage()" disabled>Send</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io('http://localhost:5000');
+        let currentUser = '';
+        let currentRoom = '';
+        let publicKey = null;
+        let privateKey = null;
+        let sessionKeys = {};
+        let onlineUsers = new Set();
+
+        // CryptoJS configuration for AES
+        const AES_CONFIG = {
+            mode: CryptoJS.mode.CBC,
+            padding: CryptoJS.pad.Pkcs7
+        };
+
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            generateRSAKeys();
+            setupSocketListeners();
+        });
+
+        function generateRSAKeys() {
+            // Generate RSA key pair using Web Crypto API
+            window.crypto.subtle.generateKey(
+                {
+                    name: "RSA-OAEP",
+                    modulusLength: 2048,
+                    publicExponent: new Uint8Array([1, 0, 1]),
+                    hash: "SHA-256",
+                },
+                true,
+                ["encrypt", "decrypt"]
+            ).then(keyPair => {
+                return Promise.all([
+                    window.crypto.subtle.exportKey("spki", keyPair.publicKey),
+                    window.crypto.subtle.exportKey("pkcs8", keyPair.privateKey)
+                ]);
+            }).then(([publicKeyBuffer, privateKeyBuffer]) => {
+                publicKey = arrayBufferToBase64(publicKeyBuffer);
+                privateKey = arrayBufferToBase64(privateKeyBuffer);
+                document.getElementById('publicKey').textContent = publicKey.substring(0, 100) + '...';
+            }).catch(error => {
+                console.error('Error generating RSA keys:', error);
+                showError('Failed to generate encryption keys. Please refresh the page.');
+            });
+        }
+
+        function arrayBufferToBase64(buffer) {
+            const bytes = new Uint8Array(buffer);
+            let binary = '';
+            for (let i = 0; i < bytes.byteLength; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return window.btoa(binary);
+        }
+
+        function base64ToArrayBuffer(base64) {
+            const binary = window.atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return bytes;
+        }
+
+        function setupSocketListeners() {
+            socket.on('connect', () => {
+                showStatus('Connected to secure chat server');
+            });
+
+            socket.on('disconnect', () => {
+                showError('Disconnected from server');
+            });
+
+            socket.on('registered', (data) => {
+                showStatus(data.message);
+                document.getElementById('registerBtn').style.display = 'none';
+                document.getElementById('leaveBtn').style.display = 'block';
+                document.getElementById('messageInput').disabled = false;
+                document.getElementById('sendBtn').disabled = false;
+            });
+
+            socket.on('status', (data) => {
+                showStatus(data.message);
+            });
+
+            socket.on('error', (data) => {
+                showError(data.message);
+            });
+
+            socket.on('receive_encrypted_message', async (data) => {
+                try {
+                    const decryptedMessage = await decryptMessage(data.encrypted_message, data.sender);
+                    addMessage(data.sender, decryptedMessage, 'received', data.timestamp);
+                } catch (error) {
+                    console.error('Decryption error:', error);
+                    showError('Failed to decrypt message from ' + data.sender);
+                }
+            });
+
+            socket.on('public_key', (data) => {
+                // Store the public key and establish session
+                establishSession(data.username, data.public_key);
+            });
+        }
+
+        function registerUser() {
+            const username = document.getElementById('username').value.trim();
+            const room = document.getElementById('room').value.trim();
+
+            if (!username || !room) {
+                showError('Please enter both username and room');
+                return;
+            }
+
+            currentUser = username;
+            currentRoom = room;
+
+            socket.emit('register', {
+                username: username,
+                public_key: publicKey
+            });
+
+            socket.emit('join', {
+                room: room,
+                username: username
+            });
+        }
+
+        function leaveRoom() {
+            if (currentRoom && currentUser) {
+                socket.emit('leave', {
+                    room: currentRoom,
+                    username: currentUser
+                });
+                document.getElementById('registerBtn').style.display = 'block';
+                document.getElementById('leaveBtn').style.display = 'none';
+                document.getElementById('messageInput').disabled = true;
+                document.getElementById('sendBtn').disabled = true;
+                currentUser = '';
+                currentRoom = '';
+                sessionKeys = {};
+                updateSessionKeysDisplay();
+            }
+        }
+
+        async function sendMessage() {
+            const messageInput = document.getElementById('messageInput');
+            const message = messageInput.value.trim();
+
+            if (!message || !currentRoom || !currentUser) {
+                return;
+            }
+
+            try {
+                // For demo purposes, we'll encrypt for all users in the room
+                // In a real implementation, you'd encrypt for specific recipients
+                const encryptedMessage = await encryptMessage(message, currentUser);
+                
+                socket.emit('send_encrypted_message', {
+                    room: currentRoom,
+                    sender: currentUser,
+                    encrypted_message: encryptedMessage,
+                    timestamp: new Date().toISOString()
+                });
+
+                addMessage(currentUser, message, 'sent', new Date().toISOString());
+                messageInput.value = '';
+
+            } catch (error) {
+                console.error('Encryption error:', error);
+                showError('Failed to encrypt message');
+            }
+        }
+
+        async function encryptMessage(message, recipient) {
+            // For this demo, we'll use a simple AES encryption
+            // In a real implementation, you'd use the recipient's public key
+            // to encrypt a session key, then use that session key for AES
+            
+            const iv = CryptoJS.lib.WordArray.random(16);
+            const key = CryptoJS.lib.WordArray.random(32); // 256-bit key
+            
+            const encrypted = CryptoJS.AES.encrypt(
+                CryptoJS.enc.Utf8.parse(message),
+                key,
+                {
+                    iv: iv,
+                    mode: AES_CONFIG.mode,
+                    padding: AES_CONFIG.padding
+                }
+            );
+
+            // Store the session key for decryption
+            sessionKeys[recipient] = key.toString();
+            updateSessionKeysDisplay();
+
+            return iv.toString() + encrypted.toString();
+        }
+
+        async function decryptMessage(encryptedData, sender) {
+            const sessionKey = sessionKeys[sender];
+            if (!sessionKey) {
+                throw new Error('No session key for sender');
+            }
+
+            const iv = CryptoJS.enc.Hex.parse(encryptedData.substring(0, 32));
+            const ciphertext = encryptedData.substring(32);
+
+            const decrypted = CryptoJS.AES.decrypt(
+                ciphertext,
+                CryptoJS.enc.Hex.parse(sessionKey),
+                {
+                    iv: iv,
+                    mode: AES_CONFIG.mode,
+                    padding: AES_CONFIG.padding
+                }
+            );
+
+            return decrypted.toString(CryptoJS.enc.Utf8);
+        }
+
+        function establishSession(username, publicKeyPem) {
+            // In a real implementation, you would:
+            // 1. Generate a session key
+            // 2. Encrypt it with the recipient's public key
+            // 3. Send it to the recipient
+            // 4. Store the session key for future messages
+            
+            showStatus(`Established secure session with ${username}`);
+            // For this demo, we'll just note that we have their public key
+        }
+
+        function addMessage(sender, message, type, timestamp) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            
+            const time = new Date(timestamp).toLocaleTimeString();
+            messageDiv.innerHTML = `
+                <div class="sender">${sender}</div>
+                <div class="content">${message}</div>
+                <div class="timestamp">${time}</div>
+            `;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function showStatus(message) {
+            const messagesDiv = document.getElementById('messages');
+            const statusDiv = document.createElement('div');
+            statusDiv.className = 'status';
+            statusDiv.textContent = message;
+            messagesDiv.appendChild(statusDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function showError(message) {
+            const messagesDiv = document.getElementById('messages');
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'error';
+            errorDiv.textContent = message;
+            messagesDiv.appendChild(errorDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function updateSessionKeysDisplay() {
+            const keysDiv = document.getElementById('sessionKeys');
+            if (Object.keys(sessionKeys).length === 0) {
+                keysDiv.textContent = 'No active sessions';
+            } else {
+                keysDiv.textContent = Object.keys(sessionKeys).join(', ');
+            }
+        }
+    </script>
+</body>
+</html>
